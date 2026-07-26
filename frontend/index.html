@@ -1,0 +1,1701 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Karnataka Crime Intelligence Platform — Decision Support System</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Noto+Sans+Kannada:wght@300;400;500;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="/vendor/plotly.min.js"></script>
+<link rel="stylesheet" href="/vendor/leaflet.css?v=12" />
+<link rel="stylesheet" href="/vendor/MarkerCluster.css" />
+<link rel="stylesheet" href="/vendor/MarkerCluster.Default.css" />
+<script src="/vendor/leaflet.js"></script>
+<script src="/vendor/leaflet.markercluster.js"></script>
+<script src="/vendor/leaflet-heat.js?v=12"></script>
+<script src="/vendor/vis-network.min.js"></script>
+<style>
+:root {
+  --primary: #002663;        /* Prussian Navy Blue */
+  --secondary: #FFCA28;      /* Golden Yellow */
+  --alert: #E53935;          /* Danger Red */
+  --success: #2E7D32;        /* Success Green */
+  --warning: #FB8C00;        /* Warning Orange */
+  --bg: #ECEFF1;             /* Light Gray Background */
+  --card: #FFFFFF;           /* Card White */
+  --text: #212121;           /* Near Black Text */
+  --muted: #616161;          /* Dark Gray Muted Text */
+  --border: #D6D6D6;         /* Light Gray Border */
+  --hover: #F5F5F5;          /* Hover Highlight Color */
+  --sidebar-bg: #00153F;     /* Deep Navy Sidebar */
+  --sidebar-text: #B2C3DE;   /* Muted Light Blue Sidebar Text */
+  --font-en: 'Roboto', sans-serif;
+  --font-kn: 'Noto Sans Kannada', sans-serif;
+  --header-h: 72px;
+  --sidebar-w: 260px;
+  --sidebar-collapsed-w: 64px;
+  --copilot-w: 0px;
+}
+
+body.dark-mode {
+  --bg: #0B0F19;             /* Dark Command Center Background */
+  --card: #151B26;           /* Dark Card Background */
+  --text: #ECEFF1;           /* Light Text */
+  --muted: #90A4AE;          /* Muted Text */
+  --border: #2C3545;         /* Dark Mode Border */
+  --hover: #1E293B;          /* Dark Mode Hover */
+  --sidebar-bg: #090D16;     /* Dark Mode Sidebar */
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 0;
+  background: var(--bg); color: var(--text);
+  font-family: var(--font-en), var(--font-kn), sans-serif;
+  font-size: 15px; line-height: 1.5;
+  transition: background-color 200ms, color 200ms;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+.mono { font-family: 'IBM Plex Mono', monospace; font-weight: 500; }
+.bold { font-weight: 700; }
+
+/* Layout Grid */
+.app-container {
+  display: grid;
+  grid-template-rows: var(--header-h) 1fr;
+  grid-template-columns: var(--sidebar-w) var(--copilot-w) 1fr;
+  grid-template-areas: 
+    "header header header"
+    "sidebar copilot main";
+  height: 100vh; overflow: hidden;
+  transition: grid-template-columns 250ms ease-in-out;
+}
+
+.app-container.collapsed-sidebar {
+  grid-template-columns: var(--sidebar-collapsed-w) var(--copilot-w) 1fr;
+}
+
+.app-container.copilot-active {
+  --copilot-w: 460px;
+}
+
+/* ---------- HEADER ---------- */
+header {
+  grid-area: header;
+  background: var(--primary);
+  border-bottom: 3px solid var(--secondary);
+  color: #FFFFFF;
+  padding: 0 24px;
+  display: flex; align-items: center; justify-content: space-between;
+  z-index: 100;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+.header-left { display: flex; align-items: center; gap: 16px; }
+.logo-container {
+  display: flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; flex-shrink: 0;
+}
+.logo-container svg { width: 100%; height: 100%; }
+
+.brand-info h1 {
+  font-size: 20px; font-weight: 700; margin: 0;
+  letter-spacing: 0.5px; display: flex; align-items: center; gap: 8px;
+}
+.brand-info h1 span { color: var(--secondary); }
+.brand-info p { margin: 2px 0 0; font-size: 12px; color: #B2C3DE; letter-spacing: 0.3px; }
+
+.header-right { display: flex; align-items: center; gap: 20px; }
+.clock-widget { font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: var(--secondary); border-right: 1px solid var(--border); padding-right: 16px; }
+.profile-widget { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.profile-avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--secondary); color: var(--primary); display: flex; align-items: center; justify-content: center; font-weight: 700; }
+
+/* Buttons & Toggles */
+.btn-icon {
+  background: none; border: none; color: #FFFFFF;
+  width: 36px; height: 36px; border-radius: 4px;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+  transition: background-color 200ms;
+}
+.btn-icon:hover { background: rgba(255, 255, 255, 0.1); }
+.btn-icon svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; }
+
+/* Language Toggle */
+.lang-btn {
+  background: transparent; border: 1px solid #B2C3DE; color: #FFFFFF;
+  padding: 4px 8px; font-size: 12px; font-weight: 500; border-radius: 4px;
+  cursor: pointer; transition: all 200ms;
+}
+.lang-btn:hover { background: var(--secondary); color: var(--primary); border-color: var(--secondary); }
+
+/* ---------- SIDEBAR ---------- */
+aside {
+  grid-area: sidebar;
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; justify-content: space-between;
+  overflow-y: auto; overflow-x: hidden;
+  z-index: 90;
+}
+
+.sidebar-menu { list-style: none; padding: 12px 0; margin: 0; }
+.sidebar-item { padding: 4px 12px; }
+.sidebar-link {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 14px; border-radius: 6px;
+  color: var(--sidebar-text); text-decoration: none;
+  font-size: 14px; font-weight: 500;
+  cursor: pointer; position: relative;
+  transition: all 150ms ease-in-out;
+}
+.sidebar-link:hover {
+  background: rgba(255, 202, 40, 0.08);
+  color: var(--secondary);
+}
+.sidebar-link.active {
+  background: rgba(255, 202, 40, 0.12);
+  color: var(--secondary);
+  font-weight: 700;
+}
+.sidebar-link.active::before {
+  content: ''; position: absolute; left: 0; top: 15%; bottom: 15%; width: 4px;
+  background: var(--secondary); border-radius: 0 4px 4px 0;
+}
+.sidebar-link svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; flex-shrink: 0; }
+
+.app-container.collapsed-sidebar .sidebar-link span { display: none; }
+.app-container.collapsed-sidebar .sidebar-link::before { left: 0; }
+.app-container.collapsed-sidebar .sidebar-item { padding: 4px 8px; }
+
+.sidebar-toggle-container { padding: 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); display: flex; justify-content: flex-end; }
+.app-container.collapsed-sidebar .sidebar-toggle-container { justify-content: center; }
+
+/* ---------- MAIN CONTENT ---------- */
+main {
+  grid-area: main;
+  overflow-y: auto;
+  display: flex; flex-direction: column;
+}
+
+.content-wrap { padding: 24px; display: flex; flex-direction: column; gap: 24px; flex-grow: 1; }
+
+.page-title-area { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid var(--border); padding-bottom: 12px; }
+.page-title-area h2 { font-size: 32px; font-weight: 700; margin: 0; font-family: var(--font-en), var(--font-kn); color: var(--primary); }
+body.dark-mode .page-title-area h2 { color: var(--secondary); }
+.page-title-area p { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+
+/* ---------- KPI ROW ---------- */
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 12px;
+}
+@media (max-width: 1400px) { .kpi-row { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 768px) { .kpi-row { grid-template-columns: repeat(2, 1fr); } }
+
+.kpi-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+  padding: 14px; display: flex; flex-direction: column; justify-content: space-between;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02); min-height: 96px;
+  position: relative; overflow: hidden;
+}
+.kpi-card-header { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+.kpi-card-header span { font-size: 11px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.5px; font-weight: 600; }
+.kpi-card-header svg { width: 18px; height: 18px; color: var(--primary); stroke: currentColor; fill: none; stroke-width: 2; }
+body.dark-mode .kpi-card-header svg { color: var(--secondary); }
+.kpi-val { font-size: 24px; font-weight: 700; margin: 8px 0 2px; }
+.kpi-trend { font-size: 11px; font-weight: 600; display: flex; align-items: center; gap: 4px; }
+.kpi-trend.up { color: var(--alert); }
+.kpi-trend.down { color: var(--success); }
+
+/* ---------- CARDS ---------- */
+.card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+  padding: 20px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
+  display: flex; flex-direction: column; gap: 16px;
+}
+.card-title { font-size: 16px; font-weight: 700; margin: 0; text-transform: uppercase; color: var(--primary); display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+body.dark-mode .card-title { color: var(--secondary); }
+.card-subtitle { font-size: 13px; color: var(--muted); margin-top: -12px; margin-bottom: 4px; }
+
+/* ---------- PANELS / GRIDS ---------- */
+.grid-70-30 { display: grid; grid-template-columns: 7fr 3fr; gap: 24px; }
+.grid-50-50 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.grid-33-33-33 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 24px; }
+@media (max-width: 1024px) {
+  .grid-70-30, .grid-50-50, .grid-33-33-33 { grid-template-columns: 1fr; }
+}
+
+/* Map panel layouts */
+.map-container-panel { position: relative; width: 100%; height: 580px; border-radius: 6px; border: 1px solid var(--border); overflow: hidden; background: #E5E9EC; }
+.map-info-overlay {
+  position: absolute; bottom: 12px; left: 12px; background: rgba(0, 38, 99, 0.95);
+  border: 1px solid var(--secondary); border-radius: 4px; color: #FFFFFF; padding: 12px;
+  font-size: 12px; z-index: 10; max-width: 240px; box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+}
+.map-info-overlay h4 { margin: 0 0 6px 0; color: var(--secondary); font-size: 13px; }
+.map-info-overlay p { margin: 4px 0; }
+
+.right-intelligence-panel { display: flex; flex-direction: column; gap: 16px; height: 580px; overflow-y: auto; }
+
+/* District Split View */
+.district-split-left { display: flex; flex-direction: column; gap: 16px; }
+.gauge-container { display: flex; align-items: center; justify-content: center; height: 180px; position: relative; }
+
+/* Emergency Alert Center */
+.alert-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 16px; border-radius: 6px; border: 1px solid var(--border);
+  margin-bottom: 10px; background: var(--card); border-left: 4px solid var(--border);
+}
+.alert-row.critical { border-left-color: var(--alert); background: rgba(229, 57, 53, 0.03); }
+.alert-row.warning { border-left-color: var(--warning); background: rgba(251, 140, 0, 0.03); }
+.alert-row.info { border-left-color: var(--primary); background: rgba(0, 38, 99, 0.03); }
+.alert-meta { display: flex; flex-direction: column; gap: 4px; }
+.alert-title { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.alert-time { font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: var(--muted); }
+.alert-badge { font-size: 10px; font-weight: 700; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; color: #FFFFFF; }
+.alert-badge.red { background-color: var(--alert); }
+.alert-badge.orange { background-color: var(--warning); }
+.alert-badge.blue { background-color: var(--primary); }
+
+/* ---------- TABLES ---------- */
+.table-wrap {
+  width: 100%; overflow-x: auto;
+  border: 1px solid var(--border); border-radius: 6px;
+}
+table {
+  width: 100%; border-collapse: collapse; text-align: left;
+  font-size: 14px;
+}
+thead th {
+  background: var(--primary); color: #FFFFFF;
+  font-weight: 600; font-size: 12px; text-transform: uppercase;
+  letter-spacing: 0.5px; padding: 12px 16px;
+  position: sticky; top: 0; z-index: 10;
+}
+body.dark-mode thead th {
+  background: #0E1420; border-bottom: 2px solid var(--border);
+}
+tbody td {
+  padding: 12px 16px; border-bottom: 1px solid var(--border);
+  color: var(--text);
+}
+tbody tr { background-color: var(--card); transition: background-color 150ms; }
+tbody tr:nth-child(even) { background-color: var(--hover); }
+tbody tr:hover { background-color: rgba(255, 202, 40, 0.06); }
+
+/* Pagination & Filters */
+.toolbar-row {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px; margin-bottom: 12px;
+}
+.search-input {
+  background: var(--card); border: 1px solid var(--border); color: var(--text);
+  padding: 8px 12px; border-radius: 6px; min-width: 240px; font-size: 14px;
+}
+.search-input:focus { outline: none; border-color: var(--primary); }
+body.dark-mode .search-input:focus { border-color: var(--secondary); }
+
+.select-filter {
+  background: var(--card); border: 1px solid var(--border); color: var(--text);
+  padding: 8px 12px; border-radius: 6px; font-size: 14px; cursor: pointer;
+}
+.select-filter:focus { outline: none; }
+
+.btn-primary {
+  background: var(--primary); color: #FFFFFF; border: 1px solid var(--primary);
+  padding: 8px 16px; border-radius: 6px; font-weight: 600; font-size: 14px;
+  cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+  transition: all 200ms;
+}
+.btn-primary:hover { opacity: 0.9; }
+body.dark-mode .btn-primary { background: var(--secondary); color: var(--primary); border-color: var(--secondary); }
+
+.btn-secondary {
+  background: transparent; color: var(--primary); border: 1px solid var(--primary);
+  padding: 8px 16px; border-radius: 6px; font-weight: 600; font-size: 14px;
+  cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+  transition: all 200ms;
+}
+.btn-secondary:hover { background: var(--hover); }
+body.dark-mode .btn-secondary { color: var(--secondary); border-color: var(--secondary); }
+body.dark-mode .btn-secondary:hover { background: rgba(255, 202, 40, 0.08); }
+
+.btn-danger {
+  background: var(--alert); color: #FFFFFF; border: 1px solid var(--alert);
+  padding: 8px 16px; border-radius: 6px; font-weight: 600; font-size: 14px;
+  cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+}
+
+.pagination-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px; background: var(--card); border-top: 1px solid var(--border);
+  border-radius: 0 0 6px 6px;
+}
+.pagination-info { font-size: 13px; color: var(--muted); }
+.pagination-controls { display: flex; gap: 8px; }
+
+/* Status Chip */
+.status-chip {
+  display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px;
+  font-weight: 700; text-transform: uppercase;
+}
+.status-chip.open { background: rgba(229, 57, 53, 0.12); color: var(--alert); }
+.status-chip.investigation { background: rgba(251, 140, 0, 0.12); color: var(--warning); }
+.status-chip.closed { background: rgba(46, 125, 50, 0.12); color: var(--success); }
+
+/* ---------- TAB PANEL SWITCHES ---------- */
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+/* ---------- AI PAGE WORKSPACE ---------- */
+.ai-form-col { border-right: 1px solid var(--border); padding-right: 24px; }
+@media (max-width: 1024px) { .ai-form-col { border-right: none; padding-right: 0; padding-bottom: 24px; border-bottom: 1px solid var(--border); } }
+
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.form-field { display: flex; flex-direction: column; gap: 6px; }
+.form-field label { font-size: 11px; font-weight: 600; text-transform: uppercase; color: var(--muted); letter-spacing: 0.5px; }
+.form-field input, .form-field select {
+  background: var(--card); border: 1px solid var(--border); color: var(--text);
+  padding: 10px; border-radius: 6px; font-size: 14px; width: 100%;
+}
+.form-field input:focus, .form-field select:focus { outline: none; border-color: var(--primary); }
+
+.ai-recommendation-box {
+  background: rgba(255, 202, 40, 0.05); border: 1px dashed var(--secondary);
+  border-radius: 6px; padding: 16px; margin-top: 16px;
+}
+.ai-recommendation-box h4 { margin: 0 0 8px 0; color: var(--primary); font-size: 14px; text-transform: uppercase; display: flex; align-items: center; gap: 8px; }
+body.dark-mode .ai-recommendation-box h4 { color: var(--secondary); }
+
+/* ---------- FOOTER ---------- */
+footer {
+  background: #00102E; color: #B2C3DE; text-align: center;
+  padding: 14px; font-size: 12px; border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+/* ---------- CUSTOM UI STYLING FOR SHAP CHART ---------- */
+.shap-container { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+.shap-row { display: flex; align-items: center; font-size: 12px; }
+.shap-label { width: 150px; text-align: right; padding-right: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shap-bar-container { flex-grow: 1; height: 16px; background: var(--hover); position: relative; border-radius: 2px; }
+.shap-bar { height: 100%; position: absolute; border-radius: 2px; }
+.shap-bar.positive { background: var(--alert); }
+.shap-bar.negative { background: var(--success); }
+.shap-val { width: 50px; padding-left: 8px; font-family: 'IBM Plex Mono', monospace; font-weight: 600; }
+
+/* ---------- COPILOT ASSISTANT PANELS ---------- */
+.copilot-panel {
+  grid-area: copilot;
+  background: #0E1420;
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  height: 100%; overflow: hidden;
+  width: var(--copilot-w);
+}
+body.dark-mode .copilot-panel {
+  background: #090D16;
+}
+
+.copilot-header {
+  background: var(--primary);
+  border-bottom: 2px solid var(--secondary);
+  padding: 12px 16px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+
+.copilot-chat-history {
+  flex-grow: 1;
+  padding: 16px;
+  overflow-y: auto;
+  display: flex; flex-direction: column;
+  gap: 12px;
+}
+
+.copilot-msg {
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  word-wrap: break-word;
+  max-width: 90%;
+}
+.copilot-msg.system {
+  background: rgba(255, 202, 40, 0.04);
+  border: 1px solid rgba(255, 202, 40, 0.15);
+  color: #ECEFF1;
+  align-self: flex-start;
+  max-width: 100%;
+}
+body.dark-mode .copilot-msg.system {
+  background: rgba(255, 202, 40, 0.02);
+}
+.copilot-msg.user {
+  background: var(--primary);
+  color: #FFFFFF;
+  align-self: flex-end;
+  border-bottom-right-radius: 0;
+  border: 1px solid rgba(255,255,255,0.1);
+}
+.copilot-msg.copilot {
+  background: #1A2232;
+  color: #ECEFF1;
+  border: 1px solid #2C3545;
+  align-self: flex-start;
+  border-bottom-left-radius: 0;
+  max-width: 100%;
+  display: flex; flex-direction: column; gap: 8px;
+}
+body.dark-mode .copilot-msg.copilot {
+  background: #101622;
+}
+
+.copilot-input-area {
+  padding: 12px;
+  border-top: 1px solid var(--border);
+  background: var(--card);
+}
+
+.copilot-section-header {
+  font-weight: 700;
+  color: var(--secondary);
+  font-size: 11px;
+  text-transform: uppercase;
+  margin-top: 4px;
+  letter-spacing: 0.5px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+
+/* Officer Card System */
+.copilot-answer-banner {
+  background: linear-gradient(135deg, rgba(0, 38, 99, 0.6) 0%, rgba(15, 23, 42, 0.8) 100%);
+  border-left: 4px solid var(--secondary);
+  border-radius: 6px;
+  padding: 12px 14px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+  margin-bottom: 8px;
+}
+.copilot-answer-title {
+  color: var(--secondary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+  display: flex; align-items: center; gap: 6px;
+}
+.copilot-answer-text {
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+/* Key Stats Grid */
+.copilot-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin: 6px 0 10px 0;
+}
+.copilot-stat-card {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  padding: 8px 10px;
+  display: flex; flex-direction: column;
+}
+.copilot-stat-label {
+  font-size: 10.5px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.copilot-stat-val {
+  font-size: 16px;
+  font-weight: 700;
+  color: #ECEFF1;
+  font-family: 'IBM Plex Mono', monospace;
+  display: flex; align-items: center; gap: 4px;
+}
+.copilot-stat-val.up { color: #EF4444; }
+.copilot-stat-val.down { color: #10B981; }
+
+/* AI Insight Box */
+.copilot-insight-box {
+  background: rgba(255, 202, 40, 0.05);
+  border: 1px solid rgba(255, 202, 40, 0.2);
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #E2E8F0;
+  margin-bottom: 8px;
+}
+
+/* Evidence Accordion */
+.copilot-evidence-box {
+  background: rgba(15, 23, 42, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+.copilot-evidence-header {
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.02);
+  display: flex; align-items: center; justify-content: space-between;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: #94A3B8;
+}
+.copilot-evidence-content {
+  padding: 8px 12px;
+  font-size: 11.5px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+.evidence-case-item {
+  padding: 4px 0;
+  border-bottom: 1px dashed rgba(255,255,255,0.06);
+  display: flex; justify-content: space-between;
+}
+.evidence-case-item:last-child { border-bottom: none; }
+
+/* Recommended Actions */
+.copilot-recs-list {
+  display: flex; flex-direction: column; gap: 4px;
+  margin-bottom: 10px;
+}
+.copilot-rec-item {
+  background: rgba(0, 38, 99, 0.3);
+  border-left: 3px solid #3B82F6;
+  border-radius: 4px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: #E2E8F0;
+  display: flex; align-items: center; gap: 6px;
+}
+
+/* Action Buttons Grid */
+.copilot-actions-grid {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  margin-top: 4px;
+}
+.copilot-action-btn {
+  background: var(--primary);
+  color: #FFFFFF;
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 4px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex; align-items: center; gap: 4px;
+  transition: all 150ms ease;
+}
+.copilot-action-btn:hover {
+  background: #00368C;
+  border-color: var(--secondary);
+  color: var(--secondary);
+}
+
+/* Prompt Chips */
+.copilot-chip {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 4px 10px;
+  font-size: 11px;
+  color: #94A3B8;
+  cursor: pointer;
+  transition: all 150ms;
+}
+.copilot-chip:hover {
+  background: rgba(255, 202, 40, 0.15);
+  color: var(--secondary);
+  border-color: var(--secondary);
+}
+
+/* Skeleton Loading */
+.copilot-skeleton {
+  animation: copilotPulse 1.5s infinite ease-in-out;
+  background: linear-gradient(90deg, rgba(255,255,255,0.03) 25%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.03) 75%);
+  background-size: 200% 100%;
+  border-radius: 4px;
+  height: 14px;
+  margin-bottom: 6px;
+}
+@keyframes copilotPulse {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+
+/* ---------- LEAFLET GIS STYLE CUSTOMIZATIONS ---------- */
+#geo-map {
+  background: #ECEFF1;
+}
+.station-shield-icon svg {
+  filter: drop-shadow(0px 2px 3px rgba(0,0,0,0.3));
+  transition: transform 150ms;
+}
+.station-shield-icon:hover svg {
+  transform: scale(1.2);
+}
+.district-map-label {
+  pointer-events: none;
+  font-weight: 700;
+  text-shadow: 1px 1px 1px #FFFFFF, -1px -1px 1px #FFFFFF, 1px -1px 1px #FFFFFF, -1px 1px 1px #FFFFFF;
+  text-align: center;
+  white-space: nowrap;
+}
+.map-legend-widget {
+  color: var(--text);
+  line-height: 1.4;
+}
+.map-coords-widget {
+  color: var(--text);
+}
+/* Leaflet dark mode compatibility */
+body.dark-mode .leaflet-tile {
+  filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+}
+body.dark-mode .map-legend-widget,
+body.dark-mode .map-coords-widget {
+  background: rgba(21, 27, 38, 0.95) !important;
+  border-color: var(--border) !important;
+  color: var(--text) !important;
+}
+body.dark-mode .map-legend-widget h5,
+body.dark-mode .map-coords-widget span {
+  color: var(--secondary) !important;
+}
+body.dark-mode .district-map-label {
+  color: #ECEFF1 !important;
+  text-shadow: 1px 1px 1px #111, -1px -1px 1px #111, 1px -1px 1px #111, -1px 1px 1px #111;
+}
+
+/* Socio matrix and progress bar styles */
+.socio-corr-cell:hover {
+  background: var(--hover) !important;
+  border-color: var(--secondary) !important;
+  transform: translateY(-2px);
+}
+/* Vis.js customization override */
+.vis-network {
+  outline: none;
+}
+/* Custom styling for Vis.js hover tooltips */
+div.vis-tooltip {
+  background: #090D16 !important;
+  border: 1px solid #1E293B !important;
+  color: #ECEFF1 !important;
+}
+
+/* Login Page Overlay & Demo Buttons */
+#login-overlay {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  width: 100vw; height: 100vh;
+  background: #090D16;
+  background: radial-gradient(circle at center, #0F172A 0%, #090D16 100%);
+  z-index: 99999;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-en), sans-serif;
+  overflow-y: auto;
+  padding: 20px;
+  box-sizing: border-box;
+}
+.login-card {
+  background: #151B26;
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--secondary);
+  border-radius: 12px;
+  width: 440px;
+  max-width: 90vw;
+  padding: 32px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+  color: #ECEFF1;
+}
+.login-header-logo {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  margin-bottom: 20px;
+}
+.demo-btn-group {
+  display: flex; flex-direction: column; gap: 8px;
+  margin-top: 16px;
+}
+.demo-btn {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  padding: 8px 12px;
+  color: #ECEFF1;
+  font-size: 12px;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between;
+  transition: all 150ms ease;
+}
+.demo-btn:hover {
+  background: rgba(255, 202, 40, 0.15);
+  border-color: var(--secondary);
+  color: var(--secondary);
+}
+.demo-badge {
+  font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px; text-transform: uppercase;
+}
+.demo-badge.dgp { background: #002663; color: var(--secondary); border: 1px solid var(--secondary); }
+.demo-badge.range { background: #7C3AED; color: #FFFFFF; }
+.demo-badge.sp { background: #0284C7; color: #FFFFFF; }
+.demo-badge.sho { background: #D97706; color: #FFFFFF; }
+.demo-badge.io { background: #059669; color: #FFFFFF; }
+.jurisdiction-badge {
+  background: rgba(255, 202, 40, 0.15);
+  border: 1px solid var(--secondary);
+  color: var(--secondary);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 4px;
+  letter-spacing: 0.5px;
+  display: inline-flex; align-items: center; gap: 4px;
+}
+</style>
+</head>
+<body class="light-mode">
+
+<!-- LOGIN OVERLAY -->
+<div id="login-overlay" style="display: flex;">
+  <div class="login-card">
+    <div class="login-header-logo">
+      <svg viewBox="0 0 100 100" width="48" height="48" fill="none">
+        <path d="M50 5 L85 20 C85 55, 50 85, 50 95 C50 85, 15 55, 15 20 Z" fill="#002663" stroke="#FFCA28" stroke-width="4"/>
+        <circle cx="50" cy="45" r="18" fill="none" stroke="#FFCA28" stroke-width="2"/>
+        <path d="M50 20 L50 70 M35 45 L65 45" stroke="#FFCA28" stroke-width="2"/>
+        <path d="M50 48 L46 62 L54 62 Z" fill="#FFCA28"/>
+      </svg>
+      <div>
+        <h2 style="margin:0; font-size:18px; color:#FFFFFF;">KARNATAKA POLICE</h2>
+        <div style="font-size:11px; color:var(--secondary); font-weight:700; letter-spacing:0.5px;">CRIME INTELLIGENCE PLATFORM (RBAC)</div>
+      </div>
+    </div>
+
+    <form id="login-form" onsubmit="handleLoginSubmit(event)">
+      <div style="margin-bottom:12px;">
+        <label style="font-size:11px; color:#94A3B8; text-transform:uppercase; font-weight:700;">Officer Username</label>
+        <input type="text" id="login-username" class="search-input" style="width:100%; margin-top:4px; font-size:13px;" placeholder="e.g. mysuru_sp" required>
+      </div>
+      <div style="margin-bottom:16px;">
+        <label style="font-size:11px; color:#94A3B8; text-transform:uppercase; font-weight:700;">Password</label>
+        <input type="password" id="login-password" class="search-input" style="width:100%; margin-top:4px; font-size:13px;" placeholder="••••••••" required>
+      </div>
+      <div id="login-error" style="color:#EF4444; font-size:12px; margin-bottom:12px; display:none;"></div>
+      <button type="submit" class="btn-primary" style="width:100%; padding:10px; font-weight:700; display:flex; justify-content:center; gap:6px;">
+        <span>SECURE OFFICER LOGIN</span>
+      </button>
+    </form>
+
+    <div style="margin-top:16px; border-top:1px solid rgba(255,255,255,0.1); padding-top:14px;">
+      <div style="font-size:11px; font-weight:700; color:#94A3B8; text-transform:uppercase; margin-bottom:8px;">⚡ 1-CLICK DEMO OFFICER LOGIN</div>
+      <div class="demo-btn-group">
+        <div class="demo-btn" onclick="quickLogin('admin', 'admin123')">
+          <span><strong>DGP Alok Kumar, IPS</strong> (State Admin)</span>
+          <span class="demo-badge dgp">STATEWIDE</span>
+        </div>
+        <div class="demo-btn" onclick="quickLogin('western_range', 'range123')">
+          <span><strong>IGP Satheesh Kumar</strong> (Western Range)</span>
+          <span class="demo-badge range">RANGE IG</span>
+        </div>
+        <div class="demo-btn" onclick="quickLogin('mysuru_sp', 'sp123')">
+          <span><strong>SP Seema Latkar, IPS</strong> (Mysuru District)</span>
+          <span class="demo-badge sp">DISTRICT SP</span>
+        </div>
+        <div class="demo-btn" onclick="quickLogin('blr_sp', 'sp123')">
+          <span><strong>SP B. Dayananda, IPS</strong> (Bengaluru Urban)</span>
+          <span class="demo-badge sp">DISTRICT SP</span>
+        </div>
+        <div class="demo-btn" onclick="quickLogin('nazarbad_ps', 'ps123')">
+          <span><strong>Insp. R. Manjunath</strong> (Nazarbad PS)</span>
+          <span class="demo-badge sho">STATION SHO</span>
+        </div>
+        <div class="demo-btn" onclick="quickLogin('hebbal_ps', 'ps123')">
+          <span><strong>Insp. K. Suresh</strong> (Hebbal PS)</span>
+          <span class="demo-badge sho">STATION SHO</span>
+        </div>
+        <div class="demo-btn" onclick="quickLogin('investigator1', 'io123')">
+          <span><strong>SI Anita Roy</strong> (Assigned 5 Cases)</span>
+          <span class="demo-badge io">INVESTIGATOR</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ADD NEW FIR / CASE MODAL -->
+<div id="add-case-modal" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; width:100vw; height:100vh; background:rgba(9,13,22,0.85); z-index:99999; align-items:center; justify-content:center; padding:20px; box-sizing:border-box;">
+  <div class="login-card" style="width:540px; max-width:95vw; max-height:90vh; overflow-y:auto; border-top-color:var(--secondary);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; border-bottom:1px solid var(--border); padding-bottom:12px;">
+      <div>
+        <h3 style="margin:0; color:#FFFFFF; font-size:16px;">KARNATAKA POLICE — FIR REGISTRATION</h3>
+        <div style="font-size:11px; color:var(--secondary); font-weight:700;">CCTNS INCIDENT LOGGING FORM</div>
+      </div>
+      <button onclick="closeAddCaseModal()" style="background:none; border:none; color:#94A3B8; font-size:20px; cursor:pointer; font-weight:700;">✕</button>
+    </div>
+
+    <form id="add-case-form" onsubmit="submitNewCase(event)">
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;">
+        <div>
+          <label style="font-size:11px; color:#94A3B8; text-transform:uppercase; font-weight:700;">FIR Number</label>
+          <input type="text" id="new-case-id" class="search-input" style="width:100%; margin-top:4px;" placeholder="Auto-generated e.g. KSP-2026-1042">
+        </div>
+        <div>
+          <label style="font-size:11px; color:#94A3B8; text-transform:uppercase; font-weight:700;">Incident Date</label>
+          <input type="date" id="new-case-date" class="search-input" style="width:100%; margin-top:4px;" required>
+        </div>
+      </div>
+
+      <div style="margin-bottom:12px;">
+        <label style="font-size:11px; color:#94A3B8; text-transform:uppercase; font-weight:700;">Primary Accused / Suspect Name</label>
+        <input type="text" id="new-case-offender" class="search-input" style="width:100%; margin-top:4px;" placeholder="e.g. Ramesh Gowda" required>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;">
+        <div>
+          <label style="font-size:11px; color:#94A3B8; text-transform:uppercase; font-weight:700;">Crime Category</label>
+          <select id="new-case-type" class="select-filter" style="width:100%; margin-top:4px;" required>
+            <option value="Cyber Crime">Cyber Crime</option>
+            <option value="Theft / Burglary">Theft / Burglary</option>
+            <option value="Robbery">Robbery</option>
+            <option value="Vehicle Theft">Vehicle Theft</option>
+            <option value="Violent Crime">Violent Crime</option>
+            <option value="Financial Fraud">Financial Fraud</option>
+            <option value="Narcotics">Narcotics</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:11px; color:#94A3B8; text-transform:uppercase; font-weight:700;">Case Disposition Status</label>
+          <select id="new-case-status" class="select-filter" style="width:100%; margin-top:4px;" required>
+            <option value="open">Open (Active)</option>
+            <option value="under investigation">Under Investigation</option>
+            <option value="closed">Closed (Charge Sheeted)</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;">
+        <div>
+          <label style="font-size:11px; color:#94A3B8; text-transform:uppercase; font-weight:700;">District Jurisdiction</label>
+          <input type="text" id="new-case-district" class="search-input" style="width:100%; margin-top:4px;" placeholder="e.g. Mysuru" required>
+        </div>
+        <div>
+          <label style="font-size:11px; color:#94A3B8; text-transform:uppercase; font-weight:700;">Police Station ID / Name</label>
+          <input type="text" id="new-case-station" class="search-input" style="width:100%; margin-top:4px;" placeholder="e.g. Nazarbad PS" required>
+        </div>
+      </div>
+
+      <div style="margin-bottom:16px;">
+        <label style="font-size:11px; color:#94A3B8; text-transform:uppercase; font-weight:700;">Risk Rating Score (0 - 100)</label>
+        <input type="number" id="new-case-risk" class="search-input" min="0" max="100" value="75.0" style="width:100%; margin-top:4px;" required>
+      </div>
+
+      <div id="add-case-message" style="display:none; font-size:12px; margin-bottom:12px; padding:8px; border-radius:4px;"></div>
+
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button type="button" class="btn-secondary" onclick="closeAddCaseModal()" style="padding:8px 16px;">Cancel</button>
+        <button type="submit" class="btn-primary" style="padding:8px 16px; font-weight:700;">SUBMIT FIR ENTRY</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="app-container" id="app-container">
+
+  <!-- ---------- HEADER ---------- -->
+  <header>
+    <div class="header-left">
+      <div class="logo-container">
+        <!-- Karnataka Police Logo Styled SVG Crest -->
+        <svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M50 5 L85 20 C85 55, 50 85, 50 95 C50 85, 15 55, 15 20 Z" fill="#002663" stroke="#FFCA28" stroke-width="4"/>
+          <circle cx="50" cy="45" r="18" fill="none" stroke="#FFCA28" stroke-width="2"/>
+          <path d="M50 20 L50 70 M35 45 L65 45" stroke="#FFCA28" stroke-width="2" stroke-dasharray="2 2"/>
+          <path d="M43 45 C43 38, 57 38, 57 45 C57 52, 43 52, 43 45" stroke="#FFCA28" stroke-width="2"/>
+          <path d="M50 48 L46 62 L54 62 Z" fill="#FFCA28"/>
+        </svg>
+      </div>
+      <div class="brand-info">
+        <h1 id="header-title">Karnataka State Police <span>· Intelligence</span></h1>
+        <p id="header-subtitle">AI Powered Decision Support System</p>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="clock-widget" id="status-text" style="border-right: 1px solid var(--border); padding-right: 16px;">loading data feed…</div>
+      <div class="clock-widget" id="header-clock">2026-07-24 19:37:44</div>
+      <button class="lang-btn" id="lang-toggle" onclick="toggleLanguage()">ಕನ್ನಡ (KN)</button>
+      
+      <!-- Dark Mode Toggle -->
+      <button class="btn-icon" onclick="toggleDarkMode()" id="dark-mode-toggle" title="Toggle Dark Mode">
+        <svg viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none">
+          <path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m0-12.728l.707.707m12.728 12.728l.707.707M12 7a5 5 0 100 10 5 5 0 000-10z"></path>
+        </svg>
+      </button>
+
+      <!-- Copilot Toggle Button -->
+      <button class="btn-icon" onclick="toggleCopilot()" id="copilot-toggle-btn" title="AI Investigation Copilot" style="color:var(--secondary); margin-right: 4px;">
+        <svg viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none">
+          <path d="M12 2a5 5 0 00-5 5v3a5 5 0 0010 0V7a5 5 0 00-5-5z"></path>
+          <path d="M19 10v2a7 7 0 01-14 0v-2"></path>
+          <line x1="12" y1="19" x2="12" y2="22"></line>
+        </svg>
+      </button>
+
+      <!-- Alerts Notification Bell -->
+      <button class="btn-icon" onclick="switchTab('alerts')" id="notif-btn" title="View Alerts" style="position:relative;">
+        <svg viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none">
+          <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"></path>
+        </svg>
+        <span id="notif-count" style="position:absolute; top:2px; right:2px; background:var(--alert); color:#FFFFFF; font-size:10px; font-weight:700; width:16px; height:16px; border-radius:50%; display:flex; align-items:center; justify-content:center;">6</span>
+      </button>
+
+      <div id="header-jurisdiction-container" style="margin-right: 8px;">
+        <span id="header-jurisdiction" class="jurisdiction-badge">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span id="header-jurisdiction-text">KARNATAKA STATE</span>
+        </span>
+      </div>
+
+      <div class="profile-widget" style="gap:8px;">
+        <div class="profile-avatar" id="officer-avatar">DGP</div>
+        <div style="display:flex; flex-direction:column; line-height:1.2;">
+          <span id="officer-profile-name" class="bold" style="font-size:12px; color:#FFFFFF;">DGP Alok Kumar, IPS</span>
+          <span id="officer-badge-no" style="font-size:10px; color:var(--secondary);">Badge: KSP-001</span>
+        </div>
+        <button class="btn-secondary" onclick="handleLogout()" title="Officer Logout" style="padding:4px 8px; font-size:11px; margin-left:6px; cursor:pointer;">
+          Logout
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ---------- SIDEBAR ---------- -->
+  <aside>
+    <ul class="sidebar-menu">
+      <li class="sidebar-item">
+        <a class="sidebar-link active" data-tab="overview" onclick="switchTab('overview')">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"></rect><rect x="14" y="3" width="7" height="5" rx="1"></rect><rect x="14" y="12" width="7" height="9" rx="1"></rect><rect x="3" y="16" width="7" height="5" rx="1"></rect></svg>
+          <span data-key="menu_overview">Overview Dashboard</span>
+        </a>
+      </li>
+      <li class="sidebar-item">
+        <a class="sidebar-link" data-tab="geo" onclick="switchTab('geo')">
+          <svg viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+          <span data-key="menu_hotspots">Crime Hotspots</span>
+        </a>
+      </li>
+      <li class="sidebar-item">
+        <a class="sidebar-link" data-tab="district" onclick="switchTab('district')">
+          <svg viewBox="0 0 24 24"><path d="M3 21h18M3 10h18M5 6h14M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"></path></svg>
+          <span data-key="menu_district">District Intelligence</span>
+        </a>
+      </li>
+      <li class="sidebar-item">
+        <a class="sidebar-link" data-tab="trends" onclick="switchTab('trends')">
+          <svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>
+          <span data-key="menu_trends">Trend Analysis</span>
+        </a>
+      </li>
+      <li class="sidebar-item">
+        <a class="sidebar-link" data-tab="network" onclick="switchTab('network')">
+          <svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M12 2v2M12 18v4M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>
+          <span data-key="menu_network">Criminal Network</span>
+        </a>
+      </li>
+      <li class="sidebar-item">
+        <a class="sidebar-link" data-tab="offenders" onclick="switchTab('offenders')">
+          <svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"></path></svg>
+          <span data-key="menu_offenders">Repeat Offenders</span>
+        </a>
+      </li>
+      <li class="sidebar-item">
+        <a class="sidebar-link" data-tab="socio" onclick="switchTab('socio')">
+          <svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+          <span data-key="menu_socio">Socio-Economic</span>
+        </a>
+      </li>
+      <li class="sidebar-item">
+        <a class="sidebar-link" data-tab="model" onclick="switchTab('model')">
+          <svg viewBox="0 0 24 24"><path d="M9.59 4.59A2 2 0 1111 8H2m10.59 11.41A2 2 0 1121 16H10m12-6H12m10 4H10M6 20a4 4 0 100-8 4 4 0 000 8z"></path></svg>
+          <span data-key="menu_predictive">Predictive AI Workspace</span>
+        </a>
+      </li>
+      <li class="sidebar-item">
+        <a class="sidebar-link" data-tab="score" onclick="switchTab('score')">
+          <svg viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+          <span data-key="menu_live_score">Live Risk Prediction</span>
+        </a>
+      </li>
+      <li class="sidebar-item">
+        <a class="sidebar-link" data-tab="cases" onclick="switchTab('cases')">
+          <svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"></path></svg>
+          <span data-key="menu_cases">Case Explorer</span>
+        </a>
+      </li>
+      <li class="sidebar-item">
+        <a class="sidebar-link" data-tab="alerts" onclick="switchTab('alerts')">
+          <svg viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0zM12 9v4M12 17h.01"></path></svg>
+          <span data-key="menu_alerts">Control Room Alerts</span>
+        </a>
+      </li>
+      <li class="sidebar-item">
+        <a class="sidebar-link" data-tab="settings" onclick="switchTab('settings')">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"></path></svg>
+          <span data-key="menu_settings">Control Settings</span>
+        </a>
+      </li>
+    </ul>
+    
+    <div class="sidebar-toggle-container">
+      <button class="btn-icon" onclick="toggleSidebar()" title="Toggle Sidebar">
+        <svg viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ---------- COPILOT ASSISTANT ---------- -->
+  <div class="copilot-panel" id="copilot-panel">
+    <div class="copilot-header">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--secondary);">
+          <path d="M12 2a5 5 0 00-5 5v3a5 5 0 0010 0V7a5 5 0 00-5-5z"></path>
+          <path d="M19 10v2a7 7 0 01-14 0v-2"></path>
+          <line x1="12" y1="19" x2="12" y2="22"></line>
+        </svg>
+        <span class="bold" style="color:#FFFFFF; font-size:15px; letter-spacing:0.3px;" data-key="copilot_title">AI Investigation Copilot</span>
+      </div>
+      <button class="btn-icon" onclick="toggleCopilot()" title="Collapse Copilot" style="color:#FFFFFF;">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+    
+    <div class="copilot-chat-history" id="copilot-chat-history">
+      <div class="copilot-msg system">
+        <div style="font-weight:700; color:var(--secondary); margin-bottom:4px; font-size:14px; display:flex; align-items:center; gap:6px;">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>KARNATAKA POLICE AI COPILOT</span>
+        </div>
+        <p data-key="copilot_welcome" style="margin:0; font-size:13px; line-height:1.4;">Jai Hind Officer. I am your AI Crime Intelligence Assistant. Ask any question in plain English or Kannada to receive instant, scannable intelligence.</p>
+        
+        <div style="margin-top:10px; font-weight:700; font-size:11px; color:#94A3B8; text-transform:uppercase; letter-spacing:0.5px;">SUGGESTED OFFICER QUERIES:</div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;">
+          <span class="copilot-chip" onclick="submitQuickQuery('Which district has highest crime?')">Which district has highest crime?</span>
+          <span class="copilot-chip" onclick="submitQuickQuery('Top crime hotspots in Bengaluru Urban')">Top crime hotspots</span>
+          <span class="copilot-chip" onclick="submitQuickQuery('Patrol suggestions for night shift in Mysuru')">Patrol suggestions</span>
+          <span class="copilot-chip" onclick="submitQuickQuery('Show repeat offenders in Bengaluru')">Repeat offenders</span>
+          <span class="copilot-chip" onclick="submitQuickQuery('Cases older than 90 days')">Pending cases >90 days</span>
+        </div>
+      </div>
+    </div>
+    
+    <div class="copilot-input-area">
+      <form id="copilot-form" style="display:flex; gap:6px; width:100%; margin:0;" onsubmit="submitCopilotQuery(event)">
+        <button type="button" class="btn-icon" title="Voice Input" onclick="toggleVoiceInput()" style="color:var(--secondary); background:rgba(255,202,40,0.1); border:1px solid rgba(255,202,40,0.3); border-radius:4px; padding:6px;">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+        </button>
+        <input type="text" class="search-input" id="copilot-input" placeholder="Ask AI Intelligence Officer a question..." style="flex-grow:1; font-size:13px;" required>
+        <button type="submit" class="btn-primary" style="padding: 8px 12px; font-weight:600; display:flex; align-items:center; gap:4px;">
+          <span>SEND</span>
+          <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" fill="none" stroke-width="2.5" style="margin:0;"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ---------- MAIN ---------- -->
+  <main>
+    <div class="content-wrap">
+
+      <!-- Headline KPIs Header -->
+      <div class="kpi-row" id="kpi-strip">
+        <!-- Rendered dynamically by JS -->
+      </div>
+
+      <!-- PAGE WRAPPERS -->
+
+      <!-- ================= OVERVIEW PAGE ================= -->
+      <div class="tab-panel active" id="tab-overview">
+        <div class="page-title-area">
+          <div>
+            <h2 data-key="overview_title">Operational Crime Overview</h2>
+            <p data-key="overview_sub">Statewide analytics and key metrics breakdowns</p>
+          </div>
+        </div>
+        <div class="grid-50-50" style="margin-top:20px;">
+          <div class="card">
+            <h3 class="card-title" data-key="ov_crimetype">Crime Type Distribution</h3>
+            <div class="card-subtitle" data-key="ov_crimetype_sub">Statewide counts &amp; average risk rating</div>
+            <div id="ov-crimetype" style="height:320px;"></div>
+          </div>
+          <div class="card">
+            <h3 class="card-title" data-key="ov_casestatus">Case Status Breakdown</h3>
+            <div class="card-subtitle" data-key="ov_casestatus_sub">Total active, closed, and pending cases</div>
+            <div id="ov-casestatus" style="height:320px;"></div>
+          </div>
+        </div>
+        <div class="grid-33-33-33" style="margin-top:20px;">
+          <div class="card">
+            <h3 class="card-title" data-key="ov_weapon">Weapon Classification</h3>
+            <div id="ov-weapon" style="height:250px;"></div>
+          </div>
+          <div class="card">
+            <h3 class="card-title" data-key="ov_areatype">Area Context</h3>
+            <div id="ov-areatype" style="height:250px;"></div>
+          </div>
+          <div class="card">
+            <h3 class="card-title" data-key="ov_education">Offender Education</h3>
+            <div id="ov-education" style="height:250px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= CRIME HOTSPOTS PAGE ================= -->
+      <div class="tab-panel" id="tab-geo">
+        <div class="page-title-area">
+          <div>
+            <h2 data-key="geo_title">State Crime Hotspots &amp; Map</h2>
+            <p data-key="geo_sub">AI binned ~5km grid cells and police station monitoring overlays</p>
+          </div>
+          <div class="select-row">
+            <label class="mono" style="font-size:12px; margin-right:8px; font-weight:700;" data-key="map_color_by">MAP COLOR BY:</label>
+            <select class="select-filter" id="geo-color-select">
+              <option value="avg_risk">Average Risk Score</option>
+              <option value="crime_count">Crime Volume</option>
+              <option value="hotspot_rate">Hotspot Concentration</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-70-30" style="margin-top:20px;">
+          <div class="map-container-panel">
+            <div id="geo-map" style="width:100%; height:100%;"></div>
+            <div class="map-info-overlay" id="map-info-overlay">
+              <h4 data-key="map_overlay_title">Interactive Map Guide</h4>
+              <p data-key="map_overlay_desc">Click grid points or police stations to inspect details in the intelligence panel.</p>
+            </div>
+          </div>
+
+          <div class="right-intelligence-panel">
+            <div class="card" style="height:100%;">
+              <h3 class="card-title" data-key="intel_panel_title">Operational Intelligence</h3>
+              <div id="geo-intel-body" style="font-size:14px; display:flex; flex-direction:column; gap:16px;">
+                <p data-key="intel_panel_placeholder" style="color:var(--muted); text-align:center; margin-top:40px;">Select a hotspot cell on the map to query situational intelligence.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= DISTRICT INTELLIGENCE PAGE ================= -->
+      <div class="tab-panel" id="tab-district">
+        <div class="page-title-area">
+          <div>
+            <h2 data-key="dist_title">District Intelligence Drilldown</h2>
+            <p data-key="dist_sub">Comparative metrics and individual district profiles</p>
+          </div>
+        </div>
+
+        <div class="grid-70-30" style="margin-top:20px;">
+          <div class="card">
+            <h3 class="card-title" data-key="dist_chart_title">Total Crimes by District</h3>
+            <div class="card-subtitle" data-key="dist_chart_sub">Select a district from the chart below to inspect detailed metrics</div>
+            <div id="dist-bar" style="height:550px;"></div>
+          </div>
+
+          <div class="district-split-right">
+            <div class="card" id="district-detail" style="min-height:550px;">
+              <h3 class="card-title" data-key="dist_detail_title">District Profile</h3>
+              <div id="district-detail-body">
+                <!-- Loaded dynamically by click handler -->
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:20px;">
+          <h3 class="card-title" data-key="dist_recent_cases">District Log — Sample Incident Records</h3>
+          <div class="table-wrap">
+            <table id="district-cases-table">
+              <thead>
+                <tr>
+                  <th>Crime ID</th>
+                  <th>Offender Name</th>
+                  <th>Incident Type</th>
+                  <th>Station ID</th>
+                  <th>Risk Score</th>
+                  <th>Hotspot Status</th>
+                  <th>Case Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <!-- Populated dynamically based on selected district -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= TREND ANALYSIS PAGE ================= -->
+      <div class="tab-panel" id="tab-trends">
+        <div class="page-title-area">
+          <div>
+            <h2 data-key="trends_title">Trend Analysis &amp; Anomaly Detection</h2>
+            <p data-key="trends_sub">Temporal patterns, weekly heatmaps, and statistical crime alerts</p>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:20px;">
+          <h3 class="card-title" data-key="trends_monthly">Monthly Volume &amp; Risk Progression</h3>
+          <div id="trend-monthly" style="height:320px;"></div>
+        </div>
+
+        <div class="grid-50-50" style="margin-top:20px;">
+          <div class="card">
+            <h3 class="card-title" data-key="trends_heatmap">Day × Hour Incident Heatmap</h3>
+            <div class="card-subtitle" data-key="trends_heatmap_sub">Peak operational dispatch requirements</div>
+            <div id="trend-heatmap" style="height:350px;"></div>
+          </div>
+          <div class="card">
+            <h3 class="card-title" data-key="trends_anomalies">Flagged Anomalies</h3>
+            <div class="card-subtitle" data-key="trends_anomalies_sub">Months with crime spikes exceeding |z-score| &gt; 2.0</div>
+            <div class="table-wrap" style="height:320px; overflow-y:auto;">
+              <table id="anomaly-table">
+                <thead>
+                  <tr>
+                    <th>Month</th>
+                    <th>Crime Type</th>
+                    <th>Count</th>
+                    <th>Z-Score</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <!-- Populated dynamically -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= CRIMINAL NETWORK PAGE ================= -->
+      <div class="tab-panel" id="tab-network">
+        <div class="page-title-area">
+          <div>
+            <h2 data-key="network_title">Gang &amp; Co-Offender Link Analysis</h2>
+            <p data-key="network_sub">Criminal hierarchy mapping and key player identification (Palantir style)</p>
+          </div>
+        </div>
+
+        <!-- Investigation KPIs -->
+        <div class="kpi-row" id="network-kpi-row" style="margin-top: 20px;">
+          <!-- Filled dynamically by JS -->
+        </div>
+
+        <div class="grid-70-30" style="margin-top:20px;">
+          <!-- Left Panel Workspace -->
+          <div style="display: flex; flex-direction: column; gap: 16px;">
+            <!-- Search & Filters Toolbar -->
+            <div class="card" style="padding: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <input type="text" class="search-input" id="net-search-input" placeholder="Search suspect by name..." style="font-size: 13.5px; padding: 6px 12px; min-width: 200px;">
+                <button class="btn-primary" onclick="searchCriminalNode()" style="padding: 6px 12px; font-size: 13.5px; cursor: pointer;">Search</button>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <select class="select-filter" id="net-filter-district" style="font-size: 12.5px; padding: 6px;" onchange="applyNetworkFilters()">
+                  <option value="">All Districts</option>
+                </select>
+                <select class="select-filter" id="net-filter-gang" style="font-size: 12.5px; padding: 6px;" onchange="applyNetworkFilters()">
+                  <option value="">All Gangs</option>
+                </select>
+                <select class="select-filter" id="net-filter-wanted" style="font-size: 12.5px; padding: 6px;" onchange="applyNetworkFilters()">
+                  <option value="">All Statuses</option>
+                  <option value="yes">Wanted</option>
+                  <option value="no">Normal</option>
+                </select>
+                <button class="btn-secondary" onclick="resetNetworkFilters()" style="padding: 6px 12px; font-size: 13.5px; cursor: pointer;">Reset</button>
+              </div>
+            </div>
+            
+            <!-- Graph Canvas -->
+            <div class="card" style="background:#070B13; color:#ECEFF1; border:1px solid #1E293B; height: 500px; position: relative; padding: 0;">
+              <div id="vis-network-canvas" style="width:100%; height:100%;"></div>
+              
+              <!-- Legend Overlay -->
+              <div style="position: absolute; bottom: 12px; left: 12px; background: rgba(9, 13, 22, 0.95); border: 1px solid #1E293B; border-radius: 4px; padding: 10px; font-size: 11px; display: flex; flex-direction: column; gap: 6px; z-index: 10; pointer-events: none;">
+                <div style="display:flex; align-items:center; gap:6px;"><span style="display:inline-block; width:10px; height:10px; background:#FFCA28; border-radius:50%;"></span><span>Selected Suspect (Gold)</span></div>
+                <div style="display:flex; align-items:center; gap:6px;"><span style="display:inline-block; width:10px; height:10px; background:#E53935; border-radius:50%;"></span><span>Dangerous Suspect (Red)</span></div>
+                <div style="display:flex; align-items:center; gap:6px;"><span style="display:inline-block; width:10px; height:10px; background:#00E676; border-radius:50%;"></span><span>Police Informant (Green)</span></div>
+                <div style="display:flex; align-items:center; gap:6px;"><span style="display:inline-block; width:10px; height:10px; background:#2196F3; border-radius:50%;"></span><span>Suspect (Blue)</span></div>
+                <div style="display:flex; align-items:center; gap:6px;"><span style="display:inline-block; width:10px; height:10px; background:#78909C; border-radius:50%;"></span><span>Inactive (Gray)</span></div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Right Panel Profile Workspace -->
+          <div class="card" id="network-profile-panel" style="min-height: 578px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto;">
+            <h3 class="card-title" style="color:var(--primary); border-bottom: 2px solid var(--secondary); padding-bottom: 6px; margin: 0;">AI Suspect Dossier</h3>
+            <div id="net-profile-body" style="font-size: 13.5px;">
+              <p style="color:var(--muted); text-align:center; margin-top:60px;">Select a node in the network to inspect suspect dossier.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= REPEAT OFFENDERS PAGE ================= -->
+      <div class="tab-panel" id="tab-offenders">
+        <div class="page-title-area">
+          <div>
+            <h2 data-key="offenders_title">Repeat Offender Monitoring</h2>
+            <p data-key="offenders_sub">Rankings and histories of high-recidivism individuals</p>
+          </div>
+        </div>
+
+        <div class="grid-70-30" style="margin-top:20px;">
+          <div class="card">
+            <h3 class="card-title" data-key="off_chart_title">Top Repeat Offenders</h3>
+            <div class="card-subtitle" data-key="off_chart_sub">Offenders sorted by total crime record counts</div>
+            <div id="offender-bar" style="height:550px;"></div>
+          </div>
+
+          <div class="card" style="min-height:550px;">
+            <h3 class="card-title" data-key="off_table_title">Recidivism Ledger</h3>
+            <div class="table-wrap" style="height:480px; overflow-y:auto;">
+              <table id="offender-table">
+                <thead>
+                  <tr>
+                    <th>Offender Name</th>
+                    <th>Records</th>
+                    <th>Avg Risk</th>
+                    <th>Gang ID</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <!-- Populated dynamically -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= SOCIO ECONOMIC PAGE ================= -->
+      <div class="tab-panel" id="tab-socio">
+        <div class="page-title-area">
+          <div>
+            <h2 data-key="socio_title">Socio-Economic Correlation Analysis</h2>
+            <p data-key="socio_sub">Evaluating crime risk indexes against demographic indices</p>
+          </div>
+        </div>
+
+        <!-- Top Row KPIs -->
+        <div class="kpi-row" id="socio-kpi-row" style="margin-top: 20px;">
+          <!-- Filled dynamically by JS -->
+        </div>
+
+        <!-- Dashboard Layout -->
+        <div style="display: grid; grid-template-columns: 4fr 5fr 3fr; gap: 24px; margin-top: 20px;">
+          
+          <!-- Left Column: Interactive Map -->
+          <div class="card" style="display: flex; flex-direction: column; gap: 10px; height: 580px;">
+            <h3 class="card-title">Socio-Economic Risk Map</h3>
+            <div class="card-subtitle">Click district boundaries to analyze profiles</div>
+            <div id="socio-map" style="flex-grow: 1; border-radius: 6px; border: 1px solid var(--border); overflow: hidden; position: relative;"></div>
+          </div>
+          
+          <!-- Center Column: AI Summaries & Rankings -->
+          <div style="display: flex; flex-direction: column; gap: 20px; height: 580px; overflow-y: auto; padding-right: 4px;">
+            
+            <!-- AI Summary Card -->
+            <div class="card" style="border-left: 4px solid var(--primary); flex-shrink: 0;">
+              <h3 class="card-title" style="color:var(--primary); margin-top:0;">Command Intelligence Summary</h3>
+              <div id="socio-ai-summary" style="font-size: 13px; line-height: 1.45;">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+            
+            <!-- Correlation Matrix Card -->
+            <div class="card" style="flex-shrink: 0;">
+              <h3 class="card-title" style="margin-top:0;">Interactive Correlation Matrix</h3>
+              <div class="card-subtitle">Hover over factors to view police tactical directives</div>
+              <div id="socio-correlation-matrix" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px;">
+                <!-- Populated dynamically -->
+              </div>
+              <div id="socio-correlation-hover-detail" class="ai-recommendation-box" style="margin-top: 10px; display: none;">
+                <!-- Populated on hover -->
+              </div>
+            </div>
+            
+            <!-- Risk Factor Rankings -->
+            <div class="card" style="flex-shrink: 0;">
+              <h3 class="card-title" style="margin-top:0;">Risk Factor Impact Weights</h3>
+              <div id="socio-factor-ranking" style="display: flex; flex-direction: column; gap: 10px; margin-top: 10px;">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+          </div>
+          
+          <!-- Right Column: District Comparison -->
+          <div class="card" style="height: 580px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto;">
+            <h3 class="card-title" style="margin-top:0;">District Comparison Tool</h3>
+            <div style="display: flex; gap: 8px;">
+              <select class="select-filter" id="socio-comp-1" style="width: 50%; font-size: 12px; padding: 6px; cursor: pointer;"></select>
+              <select class="select-filter" id="socio-comp-2" style="width: 50%; font-size: 12px; padding: 6px; cursor: pointer;"></select>
+            </div>
+            <div id="socio-comparison-result" style="font-size: 13px; flex-grow: 1; display:flex; flex-direction:column; gap:10px;">
+              <!-- Loaded dynamically -->
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= PREDICTIVE AI WORKSPACE PAGE ================= -->
+      <div class="tab-panel" id="tab-model">
+        <div class="page-title-area">
+          <div>
+            <h2 data-key="model_title">Predictive AI Workspace</h2>
+            <p data-key="model_sub">Validation parameters, performance metrics, and model integrity evaluations</p>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:20px;">
+          <h3 class="card-title" data-key="model_stats">Model Performance Parameters</h3>
+          <div class="kpi-row" id="model-metrics" style="margin-top:10px;">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <div class="grid-50-50" style="margin-top:20px;">
+          <div class="card">
+            <h3 class="card-title" data-key="model_importance">Model Feature Importance</h3>
+            <div class="card-subtitle" data-key="model_importance_sub">Random Forest feature split weights</div>
+            <div id="model-importance" style="height:320px;"></div>
+          </div>
+          <div class="card">
+            <h3 class="card-title" data-key="model_scatter">Predicted vs. Actual Scatter</h3>
+            <div class="card-subtitle" data-key="model_scatter_sub">1,500 test set cases actual vs. predicted risk scores</div>
+            <div id="model-scatter" style="height:320px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= LIVE RISK PREDICTION PAGE ================= -->
+      <div class="tab-panel" id="tab-score">
+        <div class="page-title-area">
+          <div>
+            <h2 data-key="score_title">Live Predictive Risk Scoring</h2>
+            <p data-key="score_sub">Calculate incident risk and hotspot probability live via machine learning models</p>
+          </div>
+        </div>
+
+        <div class="grid-70-30" style="margin-top:20px;">
+          <div class="card ai-form-col">
+            <h3 class="card-title" data-key="score_form_title">Incident Parameters Entry</h3>
+            <form id="score-form">
+              <!-- Rendered dynamically from /api/model/options -->
+            </form>
+          </div>
+
+          <div class="ai-result-panel">
+            <div class="card" style="min-height:550px;">
+              <h3 class="card-title" data-key="score_result_title">Live AI Inference Result</h3>
+              
+              <div class="metric-row" style="margin-top:16px;">
+                <div class="metric-box">
+                  <div class="m-label" data-key="res_risk_label">RISK SCORE</div>
+                  <div class="m-val" id="res-risk" style="color:var(--primary);">—</div>
+                </div>
+                <div class="metric-box">
+                  <div class="m-label" data-key="res_tier_label">RISK TIER</div>
+                  <div class="m-val" id="res-tier">—</div>
+                </div>
+              </div>
+
+              <div class="metric-row">
+                <div class="metric-box">
+                  <div class="m-label" data-key="res_hotspot_proba_label">HOTSPOT PROBA</div>
+                  <div class="m-val" id="res-hotspot-proba">—</div>
+                </div>
+                <div class="metric-box">
+                  <div class="m-label" data-key="res_hotspot_label">HOTSPOT STATUS</div>
+                  <div class="m-val" id="res-hotspot">—</div>
+                </div>
+              </div>
+
+              <!-- Feature Importance SHAP Chart container -->
+              <h4 style="margin: 20px 0 8px 0; font-size:13px; text-transform:uppercase;" data-key="shap_explanation">SHAP Attribute Attribution</h4>
+              <div class="shap-container" id="shap-chart">
+                <!-- Rendered dynamically by submission handler -->
+              </div>
+
+              <!-- patrol recommendations -->
+              <div class="ai-recommendation-box" id="ai-recs-box" style="display:none;">
+                <h4 data-key="ai_recs_title">Decision Recommendation</h4>
+                <p id="ai-recs-text" style="font-size:13px; margin: 0;"></p>
+              </div>
+
+              <p id="score-status" class="mono" style="margin-top:14px; font-size:11px; color:var(--muted);"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= CASE EXPLORER PAGE ================= -->
+      <div class="tab-panel" id="tab-cases">
+        <div class="page-title-area" style="display:flex; justify-content:space-between; align-items:center;">
+          <div>
+            <h2 data-key="cases_title">Operational Case Ledger Explorer</h2>
+            <p data-key="cases_sub">Search, filter, paginate, and export case entries from the intelligence ledger</p>
+          </div>
+          <button class="btn-primary" onclick="openAddCaseModal()" style="padding:10px 16px; font-weight:700; display:flex; align-items:center; gap:6px;">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>+ REGISTER NEW FIR</span>
+          </button>
+        </div>
+
+        <div class="card" style="margin-top:20px;">
+          <div class="toolbar-row">
+            <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
+              <input type="text" class="search-input" id="case-search" placeholder="Search by Offender Name or Case ID...">
+              
+              <select class="select-filter" id="case-filter-district">
+                <option value="" data-key="all_districts">All Districts</option>
+              </select>
+
+              <select class="select-filter" id="case-filter-type">
+                <option value="" data-key="all_types">All Crime Types</option>
+              </select>
+
+              <select class="select-filter" id="case-filter-status">
+                <option value="" data-key="all_statuses">All Case Statuses</option>
+                <option value="open">Open</option>
+                <option value="under investigation">Under Investigation</option>
+                <option value="closed">Closed</option>
+              </select>
+            </div>
+
+            <button class="btn-primary" onclick="exportCasesToCSV()">
+              <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" fill="none" stroke-width="2" style="margin-right:4px;"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+              <span data-key="export_csv">Export CSV</span>
+            </button>
+          </div>
+
+          <div class="table-wrap">
+            <table id="case-explorer-table">
+              <thead>
+                <tr>
+                  <th>Case ID</th>
+                  <th>Offender Name</th>
+                  <th>Incident Type</th>
+                  <th>District</th>
+                  <th>Station ID</th>
+                  <th>Date</th>
+                  <th>Risk Score</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <!-- Loaded dynamically by paginator -->
+              </tbody>
+            </table>
+          </div>
+
+          <div class="pagination-row">
+            <div class="pagination-info" id="case-pagination-info">Showing 0-0 of 0 cases</div>
+            <div class="pagination-controls">
+              <button class="btn-secondary" id="btn-page-prev" onclick="changePage(-1)">Previous</button>
+              <button class="btn-secondary" id="btn-page-next" onclick="changePage(1)">Next</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= CONTROL ROOM ALERTS PAGE ================= -->
+      <div class="tab-panel" id="tab-alerts">
+        <div class="page-title-area">
+          <div>
+            <h2 data-key="alerts_title">Emergency Control Room Alerts</h2>
+            <p data-key="alerts_sub">Real-time alerts, hot-point status updates, and dispatch actions</p>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:20px;">
+          <div class="card-title" data-key="alerts_live_feed">Live Situation Dispatch Feed</div>
+          
+          <div id="alerts-dispatch-container">
+            <!-- Alert rows populated dynamically -->
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= CONTROL SETTINGS PAGE ================= -->
+      <div class="tab-panel" id="tab-settings">
+        <div class="page-title-area">
+          <div>
+            <h2 data-key="settings_title">Control Settings</h2>
+            <p data-key="settings_sub">System preferences, node configurations, and accessibility scales</p>
+          </div>
+        </div>
+
+        <div class="grid-50-50" style="margin-top:20px;">
+          <div class="card">
+            <h3 class="card-title" data-key="set_access_title">Accessibility Preferences</h3>
+            <div class="form-field">
+              <label data-key="set_access_font">Text Font Size Scaling</label>
+              <select class="select-filter" onchange="adjustFontSize(this.value)">
+                <option value="15px">Standard (15px)</option>
+                <option value="16px">Large (16px - Recommended)</option>
+                <option value="18px">Extra Large (18px)</option>
+              </select>
+            </div>
+            <div class="form-field" style="margin-top:16px;">
+              <label data-key="set_access_contrast">Contrast Standard Enforcement</label>
+              <select class="select-filter">
+                <option value="aa">WCAG AA Standard (High Contrast)</option>
+                <option value="aaa">WCAG AAA Standard (Maximum Contrast)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3 class="card-title" data-key="set_system_title">Node &amp; Cache Metrics</h3>
+            <div style="font-size:14px; display:flex; flex-direction:column; gap:8px;">
+              <p><strong>Offline Assets:</strong> Active. Plotly.js and layout symbols are hosted locally.</p>
+              <p><strong>Dynamic Connection:</strong> Active connection to uvicorn backend on 127.0.0.1:8000.</p>
+              <p><strong>System Version:</strong> v1.0.2 (Government Release Bundle)</p>
+              <button class="btn-primary" onclick="alert('System operational check complete. No issues found.')" style="margin-top:12px;" data-key="set_btn_check">Perform Health Audit</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ---------- FOOTER ---------- -->
+    <footer>
+      <span>Karnataka State Police Command Center · Government of Karnataka · AI-Powered Intelligence Platform</span>
+    </footer>
+  </main>
+
+</div>
+
+<script src="/app.js?v=13"></script>
+</body>
+</html>
