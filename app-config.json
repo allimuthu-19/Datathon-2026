@@ -1,0 +1,10 @@
+{
+  "command": "python main.py",
+  "stack": "python3.10",
+  "build": [
+    "pip install -r requirements.txt"
+  ],
+  "env_variables": {
+    "PYTHONUNBUFFERED": "1"
+  }
+}
